@@ -13,7 +13,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from engine.pipeline import DATA, ROOT, import_sample, recognize_song_lyrics, run_pipeline
+from engine.pipeline import DATA, ROOT, RUNTIME, import_sample, recognize_song_lyrics, run_pipeline
+from engine.lyric_library import lookup
 from engine.lyrics import parse_lrc, store as store_lyrics, write_aligned_pdf
 from engine.music import chord_shapes
 from engine.score import LYRICS_PDF, change_fret, read_tab, render_chord_pdf, render_preview, render_tab_pdf, save_json, singalong_score, write_tab_midi
@@ -208,6 +209,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(chord_shapes())
             if len(parts) >= 3 and parts[:2] == ['api', 'songs']:
                 song = get_song(parts[2])
+                if len(parts) == 4 and parts[3] == 'lyrics-library':
+                    return self.reply(lookup(song, song['duration'], RUNTIME))
                 if len(parts) == 4 and parts[3] == 'score':
                     score = json.loads((song_directory(song['id']) / 'score.json').read_text(encoding='utf-8'))
                     return self.reply(score_for_display(song, score))

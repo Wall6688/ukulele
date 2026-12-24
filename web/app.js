@@ -860,6 +860,9 @@ function openChordEditor(index) {
 }
 
 function openLyricsEditor() {
+  $("libraryStatus").textContent = "可直接匹配歌词库里同名的 LRC 文件";
+  $("libraryMatches").replaceChildren();
+  $("libraryMatches").hidden = true;
   $("lyricsFile").value = "";
   $("lyricsText").value = state.score.lyricsText || "";
   $("lyricsDialog").showModal();
@@ -1012,6 +1015,36 @@ function bindEvents() {
   $("fileInput").addEventListener("change", () =>
     chooseFile($("fileInput").files[0]),
   );
+  $("matchLibrary").addEventListener("click", async () => {
+    const button = $("matchLibrary");
+    const results = $("libraryMatches");
+    const status = $("libraryStatus");
+    const song = state.song;
+    button.disabled = true;
+    results.replaceChildren();
+    status.textContent = "正在匹配…";
+    try {
+      const entries = await request(`/api/songs/${song.id}/lyrics-library`);
+      if (state.song?.id !== song.id || !$("lyricsDialog").open) return;
+      status.textContent = entries.length ? "选择同一版本预览，保存后生效" : "未匹配到歌词。请将同名 LRC 放入歌词库目录或直接导入文件。";
+      results.hidden = !entries.length;
+      for (const entry of entries) {
+        const choice = document.createElement("button");
+        choice.type = "button";
+        choice.className = "button small secondary";
+        choice.textContent = `${entry.name} · ${entry.count} 行 · ${entry.timed ? "逐字" : "逐行"}`;
+        choice.onclick = () => {
+          $("lyricsText").value = entry.text;
+          status.textContent = `已选择 ${entry.name}，请核对后保存`;
+        };
+        results.append(choice);
+      }
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
   $("lyricsFile").addEventListener("change", async () => {
     const file = $("lyricsFile").files[0];
     if (!file) return;

@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 data/
 models/
+lyrics/
 .env
 .env.*
 !.env.example

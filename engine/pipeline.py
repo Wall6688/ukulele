@@ -13,6 +13,7 @@ from pathlib import Path
 from .music import (analyze_harmony, chord_shapes, map_register, quantize_melody,
                     reduce_accompaniment, select_melody, transcribe, write_midi)
 from .lyrics import instrumental_sections, ready as lyrics_model_ready, store as store_lyrics
+from .lyric_library import lookup
 from .score import read_tab, render_chord_pdf, render_preview, save_json, write_tab_midi
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -150,13 +151,21 @@ def run_pipeline(directory: Path, song: dict, progress) -> dict:
             write_tab_midi(score[name], directory / f'{name}.mid')
         save_json(directory / 'score.json', score)
         lyrics_status, lyrics_error = 'empty', None
-        if melody_source == '人声' and lyrics_model_ready(LYRICS_MODEL):
-            progress(96, '识别弹唱歌词与时间戳')
+        progress(96, '匹配本地歌词库')
+        matches = [entry for entry in lookup(song, duration, RUNTIME) if entry['exact']]
+        matched = matches[0] if len(matches) == 1 else None
+        if matched or (melody_source == '人声' and lyrics_model_ready(LYRICS_MODEL)):
             try:
-                lines = recognize_lyrics(working / 'vocals.wav', duration)
+                if matched:
+                    from .lyrics import parse_lrc
+                    lines = parse_lrc(matched['text'], duration)
+                else:
+                    progress(97, '识别弹唱歌词与时间戳')
+                    lines = recognize_lyrics(working / 'vocals.wav', duration)
                 if lines:
                     score['instrumentalSections'] = instrumental_sections(working, lines, bpm, duration)
-                    store_lyrics(directory, {**song, 'bpm': bpm, 'key': key, 'duration': duration}, score, lines, 'automatic')
+                    store_lyrics(directory, {**song, 'bpm': bpm, 'key': key, 'duration': duration}, score, lines,
+                                 'library' if matched else 'automatic', matched['text'] if matched else None)
                     lyrics_status = 'ready'
             except (RuntimeError, ValueError, OSError) as error:
                 lyrics_status, lyrics_error = 'failed', str(error)
