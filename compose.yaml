@@ -1,0 +1,19 @@
+name: xianpu-studio
+
+services:
+  xianpu:
+    build:
+      context: .
+      args:
+        XIANPU_BASE_IMAGE: ${XIANPU_BASE_IMAGE:-python:3.11-slim-bookworm}
+    init: true
+    restart: unless-stopped
+    ports:
+      - "${XIANPU_BIND:-127.0.0.1}:${XIANPU_HOST_PORT:-8765}:8765"
+    volumes:
+      - xianpu-data:/var/lib/xianpu/data
+      - xianpu-models:/var/lib/xianpu/models
+
+volumes:
+  xianpu-data:
+  xianpu-models:

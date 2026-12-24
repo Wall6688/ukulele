@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#17453b" />
+    <title>弦谱工作室</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="app" id="app">
+      <aside class="sidebar" id="sidebar">
+        <a class="brand" href="#" id="brand"
+          ><span class="brand-mark"><i></i><i></i><i></i><i></i></span
+          ><span>弦谱<span class="brand-sub">工作室</span></span></a
+        >
+        <button class="import-side" id="importSide">
+          <span class="plus">＋</span> 导入歌曲
+        </button>
+        <label class="mobile-search"
+          ><span>⌕</span
+          ><input
+            id="mobileSearchInput"
+            placeholder="搜索歌曲、歌手"
+            autocomplete="off"
+        /></label>
+        <nav class="nav" aria-label="工作区">
+          <button data-view="library" class="nav-item active">
+            <span class="nav-icon">▤</span> 我的曲谱
+            <span class="nav-count" id="songCount">0</span>
+          </button>
+          <button data-view="favorites" class="nav-item">
+            <span class="nav-icon">♡</span> 收藏
+          </button>
+          <button data-view="practice" class="nav-item">
+            <span class="nav-icon">◷</span> 练习记录
+          </button>
+          <button data-view="dictionary" class="nav-item">
+            <span class="nav-icon">♬</span> 和弦字典
+          </button>
+        </nav>
+        <div class="sidebar-divider"></div>
+        <div class="side-heading">
+          <span>最近曲谱</span
+          ><button
+            class="ghost-icon side-plus"
+            id="quickImport"
+            title="导入歌曲"
+          >
+            ＋
+          </button>
+        </div>
+        <div id="recentSongs" class="recents"></div>
+        <div class="sidebar-bottom">
+          <span class="status-dot"></span>
+          <div>本地工作区<span>私有曲谱 · 离线可用</span></div>
+        </div>
+      </aside>
+
+      <main class="workspace" id="workspace">
+        <header class="topbar">
+          <div class="top-left">
+            <button
+              class="icon-button mobile-menu"
+              id="mobileMenu"
+              title="打开曲谱库"
+            >
+              ☰</button
+            ><span id="breadcrumbs">我的曲谱</span>
+          </div>
+          <div class="top-actions">
+            <label class="search"
+              ><span>⌕</span
+              ><input
+                id="searchInput"
+                placeholder="搜索歌曲、歌手"
+                autocomplete="off" /></label
+            ><button class="button primary compact" id="topImport">
+              ＋ 导入 MP3
+            </button>
+          </div>
+        </header>
+        <div class="content" id="content"></div>
+      </main>
+      <footer class="player" id="player" hidden>
+        <div class="playing-song">
+          <div id="playerCover" class="cover player-cover">♪</div>
+          <div>
+            <strong id="playerTitle">—</strong
+            ><span id="playerSubtitle">—</span>
+          </div>
+        </div>
+        <div class="player-center">
+          <div class="transport">
+            <button
+              class="icon-button transport-small"
+              id="previousBar"
+              title="上一小节"
+            >
+              ⏮</button
+            ><button class="play-button" id="playButton" title="播放 / 暂停">
+              <span id="playIcon">▶</span></button
+            ><button
+              class="icon-button transport-small"
+              id="nextBar"
+              title="下一小节"
+            >
+              ⏭
+            </button>
+          </div>
+          <div class="seek-row">
+            <span id="currentTime">0:00</span
+            ><input
+              type="range"
+              id="seek"
+              aria-label="播放进度"
+              min="0"
+              max="100"
+              step=".1"
+              value="0"
+            /><span id="totalTime">0:00</span>
+          </div>
+        </div>
+        <div class="player-options">
+          <div class="source-switch" id="sourceSwitch">
+            <button data-source="original" class="active">原曲</button
+            ><button data-source="demo">示范</button>
+          </div>
+          <select id="speedSelect" title="播放速度" aria-label="播放速度">
+            <option value="0.5">0.5×</option>
+            <option value="0.75">0.75×</option>
+            <option value="1" selected>1×</option>
+            <option value="1.25">1.25×</option>
+            <option value="1.5">1.5×</option></select
+          ><button class="icon-button" id="loopButton" title="循环当前小节">
+            ⟳
+          </button>
+        </div>
+        <audio id="audio" preload="metadata"></audio>
+      </footer>
+    </div>
+
+    <dialog id="uploadDialog" class="dialog">
+      <form id="uploadForm">
+        <div class="dialog-title">
+          <h2>导入 MP3 歌曲</h2>
+          <button
+            type="button"
+            class="icon-button close-dialog"
+            data-close="uploadDialog"
+          >
+            ×
+          </button>
+        </div>
+        <label class="drop-zone" id="dropZone"
+          ><input
+            type="file"
+            id="fileInput"
+            accept="audio/mpeg,.mp3"
+            hidden
+          /><span class="drop-icon">♫</span
+          ><strong id="fileLabel">点击选择或拖入歌曲</strong
+          ><span id="fileHint">MP3 · 最大 100 MB</span></label
+        >
+        <div class="form-grid">
+          <label
+            >歌曲名<input
+              id="titleInput"
+              maxlength="100"
+              placeholder="自动使用文件名"
+              required /></label
+          ><label
+            >歌手<input id="artistInput" maxlength="100" placeholder="未知歌手"
+          /></label>
+        </div>
+        <label class="bpm-field"
+          >节拍速度（可选）<input
+            id="bpmInput"
+            type="number"
+            min="30"
+            max="280"
+            step=".5"
+            placeholder="自动检测 BPM"
+        /></label>
+        <p class="form-hint">
+          导入后在本机分离人声与伴奏，自动生成和弦谱、旋律谱和指弹谱。
+        </p>
+        <div class="dialog-footer">
+          <button
+            type="button"
+            class="button secondary"
+            data-close="uploadDialog"
+          >
+            取消</button
+          ><button type="submit" class="button primary" id="uploadSubmit">
+            开始转谱
+          </button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="editDialog" class="dialog edit-dialog">
+      <form id="editForm">
+        <div class="dialog-title">
+          <h2 id="editTitle">编辑音符</h2>
+          <button type="button" class="icon-button" data-close="editDialog">
+            ×
+          </button>
+        </div>
+        <div id="editFields"></div>
+        <div class="dialog-footer">
+          <button
+            type="button"
+            class="button secondary"
+            data-close="editDialog"
+          >
+            取消</button
+          ><button class="button primary" id="saveEdit" type="submit">
+            保存修改
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="lyricsDialog" class="dialog">
+      <form id="lyricsForm">
+        <div class="dialog-title">
+          <h2>添加同步歌词</h2>
+          <button class="icon-button" type="button" data-close="lyricsDialog">
+            ×
+          </button>
+        </div>
+        <label
+          >导入逐行或逐字 LRC 歌词<input
+            id="lyricsFile"
+            type="file"
+            accept=".lrc,.elrc,.txt,text/plain"
+        /></label>
+        <label class="bpm-field"
+          >歌词时间轴<textarea
+            id="lyricsText"
+            rows="9"
+            placeholder="[00:12.50] 第一行歌词
+[00:16.00] 第二行歌词"
+          ></textarea>
+        </label>
+        <p class="form-hint">
+          请选择同一录音版本的歌词。逐字时间戳会用于对齐歌词、和弦和扫弦提示。
+        </p>
+        <div class="dialog-footer">
+          <button
+            class="button secondary"
+            type="button"
+            data-close="lyricsDialog"
+          >
+            取消</button
+          ><button class="button primary" type="submit" id="saveLyrics">
+            保存歌词
+          </button>
+        </div>
+      </form>
+    </dialog>
+    <div class="toast" id="toast" role="status" hidden></div>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

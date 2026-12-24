@@ -1,0 +1,17 @@
+# This runtime uses Basic Pitch's ONNX model. Install Basic Pitch itself without TensorFlow.
+numpy==1.26.4
+onnxruntime==1.20.1
+setuptools==80.10.2
+librosa==0.11.0
+soundfile==0.14.0
+resampy==0.4.2
+mir-eval==0.8.2
+pretty-midi==0.2.11.post0
+mido==1.3.3
+PyGuitarPro==0.11
+matplotlib==3.11.2
+imageio-ffmpeg==0.8.2
+faster-whisper==1.2.1
+ctranslate2==4.4.0
+opencc-python-reimplemented==0.1.7
+demucs==4.1.0

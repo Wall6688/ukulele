@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!requirements-docker.txt
+!docker-entrypoint.sh
+!server.py
+!engine/
+!engine/**
+!vendor/
+!vendor/**
+!web/
+!web/**
+**/__pycache__/
+**/*.pyc

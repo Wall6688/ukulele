@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.playwright-cli/
+.venv/
+data/
+models/
+.env
+.env.*
+!.env.example
+/docs/截图/
