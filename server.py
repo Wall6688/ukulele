@@ -13,9 +13,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from engine.pipeline import DATA, ROOT, RUNTIME, import_sample, recognize_song_lyrics, run_pipeline
-from engine.lyric_library import lookup
-from engine.lyrics import parse_lrc, store as store_lyrics, write_aligned_pdf
+from engine.pipeline import DATA, ROOT, import_sample, recognize_song_lyrics, run_pipeline
+from engine.lyric_versions import fetch_version, search_versions
+from engine.lyrics import align_lyrics, align_plain, parse_lrc, parse_plain, store as store_lyrics, write_aligned_pdf
 from engine.music import chord_shapes
 from engine.score import LYRICS_PDF, change_fret, read_tab, render_chord_pdf, render_preview, render_tab_pdf, save_json, singalong_score, write_tab_midi
 
@@ -209,16 +209,45 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(chord_shapes())
             if len(parts) >= 3 and parts[:2] == ['api', 'songs']:
                 song = get_song(parts[2])
-                if len(parts) == 4 and parts[3] == 'lyrics-library':
-                    return self.reply(lookup(song, song['duration'], RUNTIME))
+                if len(parts) == 4 and parts[3] == 'lyrics-versions':
+                    params = parse_qs(urlparse(self.path).query, keep_blank_values=True)
+                    title = params.get('title', [song['title']])[0].strip()
+                    artist = params.get('artist', [song.get('artist', '')])[0].strip()
+                    if not title or len(title) > 100 or len(artist) > 100:
+                        raise ValueError('请填写歌名，歌名和歌手各不超过 100 字')
+                    song = {**song, 'title': title, 'artist': artist}
+                    if song.get('status') != 'ready':
+                        raise ValueError('请等待转谱完成')
+                    try:
+                        versions = search_versions(song)
+                    except (OSError, ValueError, RuntimeError):
+                        return self.reply({'error': 'LRCLIB 暂时连不上，请稍后重试。'}, 503)
+                    return self.reply(versions)
+                if len(parts) == 5 and parts[3] == 'lyrics-versions':
+                    if not parts[4].isdigit():
+                        raise ValueError('版本编号无效')
+                    try:
+                        body = fetch_version(int(parts[4]))
+                    except LookupError as error:
+                        return self.reply({'error': str(error)}, 404)
+                    except ValueError as error:
+                        return self.reply({'error': str(error)}, 400)
+                    except (OSError, RuntimeError):
+                        return self.reply({'error': 'LRCLIB 暂时连不上，请稍后重试。'}, 503)
+                    return self.reply(body)
                 if len(parts) == 4 and parts[3] == 'score':
                     score = json.loads((song_directory(song['id']) / 'score.json').read_text(encoding='utf-8'))
                     return self.reply(score_for_display(song, score))
+                if len(parts) != 3:
+                    return self.reply({'error': '接口不存在'}, 404)
                 return self.reply(song)
             if len(parts) == 3 and parts[0] == 'media' and parts[2] in ASSETS:
                 if parts[2] == 'lyrics.pdf':
                     return self.serve_file(lyrics_pdf(parts[1]))
-                return self.serve_file(song_directory(parts[1]) / parts[2])
+                path = song_directory(parts[1]) / parts[2]
+                if path.name in ('melody.mp3', 'fingerstyle.mp3'):
+                    return self.serve_file(render_preview(path.with_suffix('.mid')))
+                return self.serve_file(path)
             static = (WEB / path.lstrip('/')).resolve() if path != '/' else WEB / 'index.html'
             if not static.is_relative_to(WEB.resolve()):
                 raise FileNotFoundError('页面不存在')
@@ -247,6 +276,24 @@ class Handler(BaseHTTPRequestHandler):
                     if song['status'] != 'ready':
                         raise ValueError('等待转谱完成后再编辑')
                     return self.edit_score(song, self.get_body())
+                if parts[3] == 'lyrics-diff':
+                    fields = self.get_body()
+                    for field in ('current', 'candidate'):
+                        raw = fields.get(field, '')
+                        if not isinstance(raw, str) or len(raw) > 100000:
+                            raise ValueError('歌词文本过长')
+                    current = parse_lrc(fields['current'], song['duration'], preview=True)
+                    try:
+                        candidate = parse_lrc(fields['candidate'], song['duration'], preview=True)
+                    except ValueError:
+                        candidate = []
+                    if candidate:
+                        return self.reply(align_lyrics(current, candidate))
+                    # 目录里有些版本只有纯文本正文，按文本对齐并沿用当前歌词的时间。
+                    plain = parse_plain(fields['candidate'])
+                    if not plain:
+                        raise ValueError('请先提供带时间戳或纯文本的候选歌词')
+                    return self.reply(align_plain(current, plain))
                 if parts[3] == 'lyrics':
                     if song['status'] != 'ready':
                         raise ValueError('等待转谱完成后再添加歌词')
@@ -328,7 +375,6 @@ class Handler(BaseHTTPRequestHandler):
                 change_fret(path, bar, beat, note, int(body['fret']), 5 if variant == 'melody' else 15)
                 score[variant] = read_tab(path)
                 render_tab_pdf(song['title'], score[variant], directory / f'{variant}.pdf')
-                render_preview(score[variant], directory / f'{variant}.mp3')
                 write_tab_midi(score[variant], directory / f'{variant}.mid')
             else:
                 raise ValueError('未知谱式')

@@ -3,7 +3,10 @@ import json
 import math
 import os
 import re
+import shutil
 import subprocess
+import tempfile
+import threading
 import textwrap
 from pathlib import Path
 
@@ -76,43 +79,50 @@ def write_tab_midi(tab: dict, target: Path) -> None:
     for start, duration, pitch in _tab_events(tab):
         instrument.notes.append(pretty_midi.Note(velocity=75, pitch=pitch, start=start, end=start + max(.04, duration)))
     midi.instruments.append(instrument)
-    midi.write(str(target))
+    with tempfile.TemporaryDirectory(dir=target.parent) as workspace:
+        staged = Path(workspace) / target.name
+        midi.write(str(staged))
+        staged.replace(target)
 
 
-def render_preview(tab: dict, target: Path) -> None:
-    import numpy as np
-    import soundfile as sf
+# Keep the live MP3 intact until the replacement is fully encoded.
+_PREVIEW_LOCK = threading.Lock()
+_BANK = Path(__file__).resolve().parents[1] / 'vendor' / 'ukulele' / 'ukulele.sfz'
+
+
+def render_preview(midi: Path) -> Path:
+    """Render an existing MIDI file with the bundled FreePats SFZ, once per revision."""
     import imageio_ffmpeg
 
-    sample_rate = 22050
-    events = _tab_events(tab)
-    if not events:
-        raise ValueError('谱面中没有可试听的音符')
-    total = max(event[0] + event[1] for event in events) + .3
-    signal = np.zeros(round(total * sample_rate), dtype=np.float32)
-    random = np.random.default_rng(42)
-    for start, duration, pitch in events:
-        duration = min(max(.075, duration + .055), 3)
-        time = np.arange(round(sample_rate * duration)) / sample_rate
-        frequency = 440 * 2 ** ((pitch - 69) / 12)
-        tone = np.zeros(len(time))
-        for harmonic in range(1, 9):
-            if frequency * harmonic > sample_rate * .46:
-                break
-            tone += (1 / harmonic ** 1.25) * np.sin(2 * np.pi * harmonic * frequency * time
-                        + random.uniform(0, 2 * np.pi)) * np.exp(-time * (1.8 + harmonic * .9))
-        tone *= np.minimum(1, time / .008) * np.minimum(1, (duration - time) / .035)
-        start_sample = max(0, round(start * sample_rate))
-        end = min(len(signal), start_sample + len(tone))
-        signal[start_sample:end] += tone[:end - start_sample].astype('float32')
-    signal *= .88 / max(1e-6, np.max(np.abs(signal)))
-    temporary = target.with_suffix('.wav')
-    sf.write(temporary, signal, sample_rate)
-    try:
-        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-hide_banner', '-loglevel', 'error', '-y',
-                        '-i', str(temporary), '-c:a', 'libmp3lame', '-b:a', '96k', str(target)], check=True)
-    finally:
-        temporary.unlink(missing_ok=True)
+    target = midi.with_suffix('.ukulele-v1.mp3')
+    with _PREVIEW_LOCK:
+        revision = midi.stat().st_mtime_ns
+        if target.exists() and target.stat().st_size and target.stat().st_mtime_ns >= revision:
+            return target
+        renderer = os.environ.get('XIANPU_SFIZZ_RENDER')
+        if not renderer and os.name == 'nt':
+            executable = _BANK.parents[1] / 'sfizz' / 'sfizz_render.exe'
+            if executable.is_file():
+                renderer = str(executable)
+        renderer = renderer or shutil.which('sfizz_render') or shutil.which('sfizz-render')
+        if not renderer or not _BANK.is_file():
+            raise ValueError('示范音色未安装，请检查 sfizz_render 和 FreePats 音色包')
+        with tempfile.TemporaryDirectory(dir=midi.parent) as workspace:
+            wave = Path(workspace) / 'preview.wav'
+            encoded = Path(workspace) / 'preview.mp3'
+            try:
+                subprocess.run([renderer, '--sfz', str(_BANK), '--midi', str(midi.resolve()),
+                                '--wav', str(wave), '--samplerate', '44100', '--quality', '6'],
+                               check=True, timeout=180, stdout=subprocess.DEVNULL)
+                subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-hide_banner', '-loglevel', 'error',
+                                '-i', str(wave), '-c:a', 'libmp3lame', '-b:a', '192k', str(encoded)],
+                               check=True, timeout=120)
+            except (OSError, subprocess.SubprocessError) as error:
+                raise ValueError('尤克里里示范渲染失败，请检查 MIDI 文件和音色包') from error
+            # An edit during rendering must invalidate this preview on the next request.
+            os.utime(encoded, ns=(revision, revision))
+            encoded.replace(target)
+    return target
 
 
 def _font():

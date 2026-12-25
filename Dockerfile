@@ -26,6 +26,9 @@ COPY server.py docker-entrypoint.sh ./
 COPY engine/ engine/
 COPY vendor/ vendor/
 COPY web/ web/
+RUN install -m 755 vendor/sfizz/sfizz_render /usr/local/bin/sfizz_render \
+    && sfizz_render --help >/dev/null \
+    && test -s vendor/ukulele/ukulele.sfz
 RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin xianpu \
     && mkdir -p /var/lib/xianpu/data /var/lib/xianpu/models \
     && chown -R xianpu:xianpu /var/lib/xianpu \

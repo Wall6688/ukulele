@@ -1,6 +1,7 @@
 """Detect timed lyrics from the imported recording, or parse a supplied LRC."""
 import re
 from bisect import bisect_right
+from difflib import SequenceMatcher
 from functools import lru_cache
 from pathlib import Path
 
@@ -50,7 +51,7 @@ def _lrc_line(body: str, start: float, shift: float, duration: float) -> dict:
     return line
 
 
-def parse_lrc(text: str, duration: float) -> list[dict]:
+def parse_lrc(text: str, duration: float, *, preview=False) -> list[dict]:
     text = text.lstrip('\ufeff')
     offset = LRC_OFFSET.search(text)
     adjustment = -int(offset[1]) / 1000 if offset else 0
@@ -74,6 +75,13 @@ def parse_lrc(text: str, duration: float) -> list[dict]:
                 stops.add(start)
                 continue
             entry = _lrc_line(body, start, shift - original_start, duration)
+            if preview:
+                def shifted(marker):
+                    ms = round(min(duration, max(0, _seconds(marker) + shift - original_start)) * 1000)
+                    return f'{marker[0][0]}{ms // 60000:02d}:{ms % 60000 / 1000:06.3f}{marker[0][-1]}'
+
+                stamp_pattern = WORD_TIMESTAMP if WORD_TIMESTAMP.search(body) else TIMESTAMP
+                entry['raw'] = stamp_pattern.sub(shifted, body).strip()
             if entry['text'] and (not lines.get(start, {}).get('words') or entry.get('words')):
                 lines[start] = entry
     if text.strip() and not lines:
@@ -86,6 +94,87 @@ def parse_lrc(text: str, duration: float) -> list[dict]:
         if stop < len(stops) and stops[stop] <= next_line:
             line['end'] = min(stops[stop], line.get('end', duration))
     return ordered
+
+
+def align_lyrics(current: list, candidate: list) -> list:
+    """Align in playback order, keeping skipped phrases local to their time range."""
+    n, m = len(current), len(candidate)
+    if n * m > 2000000 or n + m > 3500:
+        raise ValueError('时间轴过长，请分段校对')
+    steps = [bytearray(m + 1) for _ in range(n + 1)]
+    costs = list(range(m + 1))
+    for i, left in enumerate(current, 1):
+        row = [i]
+        for j, right in enumerate(candidate, 1):
+            gap = abs(left['start'] - right['start'])
+            same = left['text'] == right['text']
+            penalty = 3 if gap > (6 if same else 2.5) else gap * .25 + (0 if same else .75)
+            options = (costs[j - 1] + penalty, costs[j] + 1, row[-1] + 1)
+            best = min(options)
+            steps[i][j] = options.index(best)
+            row.append(best)
+        costs = row
+    pairs = []
+    while n or m:
+        step = 2 if not n else 1 if not m else steps[n][m]
+        pairs.append((current[n - 1] if step != 2 else None, candidate[m - 1] if step != 1 else None))
+        n -= step != 2
+        m -= step != 1
+    return pairs[::-1]
+
+
+def parse_plain(text: str) -> list[dict]:
+    """Read an untimed lyric body: one entry per non-empty line, no timestamps."""
+    lines = []
+    for raw in text.splitlines():
+        body = raw.strip()
+        if not body or TIMESTAMP.search(body):
+            continue
+        lines.append({'start': None, 'end': None, 'text': body, 'raw': body})
+    return lines
+
+
+def align_plain(current: list, candidate: list) -> list:
+    """Align an untimed lyric body by text, borrowing the current line's timestamps.
+
+    A plain body has no timeline, so matched lines inherit the time of the lyric
+    line they correct; lines that only exist in the plain body stay untimed and
+    need a time typed in by hand.
+    """
+    n, m = len(current), len(candidate)
+    if n * m > 2000000 or n + m > 3500:
+        raise ValueError('歌词过长，请分段校对')
+    keys = [re.sub(r'[\W_]+', '', line['text']).casefold() for line in candidate]
+    steps = [bytearray(m + 1) for _ in range(n + 1)]
+    costs = list(range(m + 1))
+    for i, left in enumerate(current, 1):
+        left_key = re.sub(r'[\W_]+', '', left['text']).casefold()
+        row = [i]
+        for j, key in enumerate(keys, 1):
+            if key and key == left_key:
+                penalty = 0
+            else:
+                score = SequenceMatcher(None, left_key, key).ratio() if key and left_key else 0
+                # Whisper output is often garbled, so accept a loose text match
+                # instead of making the user pair the line by hand.
+                penalty = 1.2 - score if score >= .35 else 2.5
+            options = (costs[j - 1] + penalty, costs[j] + 1, row[-1] + 1)
+            best = min(options)
+            steps[i][j] = options.index(best)
+            row.append(best)
+        costs = row
+    pairs = []
+    while n or m:
+        step = 2 if not n else 1 if not m else steps[n][m]
+        pairs.append((current[n - 1] if step != 2 else None, candidate[m - 1] if step != 1 else None))
+        n -= step != 2
+        m -= step != 1
+    aligned = []
+    for left, right in reversed(pairs):
+        if right is not None and left is not None:
+            right = {**right, 'start': left['start'], 'end': left.get('end')}
+        aligned.append((left, right))
+    return aligned
 
 
 def to_lrc(lines: list[dict]) -> str:

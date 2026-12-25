@@ -4,6 +4,14 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#17453b" />
+    <script>
+      try {
+        if (localStorage.getItem("xianpu.sidebar") === "collapsed")
+          document.documentElement.classList.add("sidebar-collapsed");
+        const theme = localStorage.getItem("xianpu.theme");
+        if (["light", "dark", "ocean", "linen", "midnight", "plum"].includes(theme)) document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
     <title>弦谱工作室</title>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="stylesheet" href="/style.css" />
@@ -11,11 +19,11 @@
   <body>
     <div class="app" id="app">
       <aside class="sidebar" id="sidebar">
-        <a class="brand" href="#" id="brand"
+        <a class="brand" href="#" id="brand" aria-label="弦谱工作室"
           ><span class="brand-mark"><i></i><i></i><i></i><i></i></span
           ><span>弦谱<span class="brand-sub">工作室</span></span></a
         >
-        <button class="import-side" id="importSide">
+        <button class="import-side" id="importSide" title="导入歌曲" aria-label="导入歌曲">
           <span class="plus">＋</span> 导入歌曲
         </button>
         <label class="mobile-search"
@@ -26,17 +34,17 @@
             autocomplete="off"
         /></label>
         <nav class="nav" aria-label="工作区">
-          <button data-view="library" class="nav-item active">
+          <button data-view="library" title="我的曲谱" aria-label="我的曲谱" class="nav-item active">
             <span class="nav-icon">▤</span> 我的曲谱
             <span class="nav-count" id="songCount">0</span>
           </button>
-          <button data-view="favorites" class="nav-item">
+          <button data-view="favorites" title="收藏" aria-label="收藏" class="nav-item">
             <span class="nav-icon">♡</span> 收藏
           </button>
-          <button data-view="practice" class="nav-item">
+          <button data-view="practice" title="练习记录" aria-label="练习记录" class="nav-item">
             <span class="nav-icon">◷</span> 练习记录
           </button>
-          <button data-view="dictionary" class="nav-item">
+          <button data-view="dictionary" title="和弦字典" aria-label="和弦字典" class="nav-item">
             <span class="nav-icon">♬</span> 和弦字典
           </button>
         </nav>
@@ -54,13 +62,18 @@
         <div id="recentSongs" class="recents"></div>
         <div class="sidebar-bottom">
           <span class="status-dot"></span>
-          <div>本地工作区<span>私有曲谱 · 离线可用</span></div>
+          <div>把喜欢的歌，弹给自己听<span>开发版 · eb47464</span></div>
         </div>
       </aside>
 
       <main class="workspace" id="workspace">
         <header class="topbar">
           <div class="top-left">
+            <button type="button" id="sidebarToggle" aria-controls="sidebar" aria-label="收起菜单">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                <rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="M9 4v16"/><path class="fold-arrow" d="m16.5 9-3 3 3 3"/>
+              </svg>
+            </button>
             <button
               class="icon-button mobile-menu"
               id="mobileMenu"
@@ -69,7 +82,24 @@
               ☰</button
             ><span id="breadcrumbs">我的曲谱</span>
           </div>
+          <div id="practiceTools"></div>
           <div class="top-actions">
+            <button type="button" id="themeToggle" popovertarget="themeMenu" aria-label="切换主题">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+                <path class="moon" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>
+                <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+              </svg>
+            </button>
+            <div id="themeMenu" popover aria-label="外观主题">
+              <strong>外观主题</strong>
+              <button type="button" data-palette="system">跟随系统</button>
+              <button type="button" data-palette="light">浅色 · 森林</button>
+              <button type="button" data-palette="ocean">浅色 · 海湾</button>
+              <button type="button" data-palette="linen">浅色 · 亚麻</button>
+              <button type="button" data-palette="dark">深色 · 松林</button>
+              <button type="button" data-palette="midnight">深色 · 午夜蓝</button>
+              <button type="button" data-palette="plum">深色 · 暮紫</button>
+            </div>
             <label class="search"
               ><span>⌕</span
               ><input
@@ -90,6 +120,18 @@
             <strong id="playerTitle">—</strong
             ><span id="playerSubtitle">—</span>
           </div>
+        </div>
+        <div class="volume-control">
+          <button id="volumeButton" type="button" data-level="high" aria-label="静音" title="静音">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3.5 9h3L11 5.3a.6.6 0 0 1 1 .46v12.48a.6.6 0 0 1-1 .46L6.5 15h-3A1.5 1.5 0 0 1 2 13.5v-3A1.5 1.5 0 0 1 3.5 9Z"/>
+              <path class="volume-wave" d="M15.5 8.7a5 5 0 0 1 0 6.6"/>
+              <path class="volume-outer" d="M18.5 5.8a9 9 0 0 1 0 12.4"/>
+              <path class="volume-muted" d="m16.5 9.5 5 5m0-5-5 5"/>
+            </svg>
+          </button>
+          <input type="range" id="volume" min="0" max="1" step=".01" value="1" aria-label="播放音量">
         </div>
         <div class="player-center">
           <div class="transport">
@@ -125,7 +167,7 @@
         <div class="player-options">
           <div class="source-switch" id="sourceSwitch">
             <button data-source="original" class="active">原曲</button
-            ><button data-source="demo">示范</button>
+            ><button data-source="demo" title="FreePats 尤克里里真琴采样">示范</button>
           </div>
           <select id="speedSelect" title="播放速度" aria-label="播放速度">
             <option value="0.5">0.5×</option>
@@ -141,6 +183,14 @@
       </footer>
     </div>
 
+    <dialog id="infoDialog" class="dialog">
+      <form id="infoForm">
+        <div class="dialog-title"><h2>编辑歌曲信息</h2><button type="button" class="icon-button" data-close="infoDialog" aria-label="关闭">×</button></div>
+        <label>歌曲名称<input required maxlength="100" id="infoTitle"></label>
+        <label>作者 / 歌手<input required maxlength="100" id="infoArtist"></label>
+        <div class="dialog-footer"><button type="button" class="button secondary" data-close="infoDialog">取消</button><button class="button primary" type="submit">保存</button></div>
+      </form>
+    </dialog>
     <dialog id="uploadDialog" class="dialog">
       <form id="uploadForm">
         <div class="dialog-title">
@@ -230,9 +280,15 @@
             ×
           </button>
         </div>
-        <button type="button" class="button secondary small" id="matchLibrary">匹配本地歌词库</button>
-        <p id="libraryStatus" class="form-hint" role="status"></p>
-        <div id="libraryMatches" class="lyrics-empty-actions" style="flex-wrap:wrap" hidden></div>
+        <div class="lyrics-query">
+          <label>歌名<input id="lyricsTitle" type="text" maxlength="100" placeholder="可输入部分歌名" /></label>
+          <label>歌手（选填）<input id="lyricsArtist" type="text" maxlength="100" placeholder="留空查所有歌手" /></label>
+        </div>
+        <div class="lyrics-empty-actions">
+          <button type="button" class="button primary small" id="searchVersions">在线查录音版本</button>
+        </div>
+        <p id="versionStatus" class="form-hint" role="status"></p>
+        <div id="versionResults" hidden></div>
         <label
           >导入逐行或逐字 LRC 歌词<input
             id="lyricsFile"
@@ -263,7 +319,33 @@
         </div>
       </form>
     </dialog>
+    <dialog id="diffDialog" class="dialog">
+      <div class="dialog-title"><h2>对照歌词时间轴</h2><button class="icon-button" type="button" data-close="diffDialog" aria-label="关闭对照">×</button></div>
+      <div class="version-switch">
+        <button id="prevVersion" class="button secondary small" type="button" aria-label="上一个版本">‹</button>
+        <select id="diffSelect" aria-label="已检索的歌词版本"></select>
+        <button id="nextVersion" class="button secondary small" type="button" aria-label="下一个版本">›</button>
+        <span id="diffCount"></span>
+      </div>
+      <div id="diffSource">
+        <div class="diff-line diff-source-grid">
+          <div><strong class="diff-baseline">当前生效歌词</strong><pre id="diffOriginal"></pre></div>
+          <div><strong id="diffSourceName">所选版本</strong>
+            <div id="diffLoading"><span role="status"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p id="diffStatus" role="status" class="form-hint"></p>
+      <div id="diffTable" hidden>
+        <div class="diff-tools"><button id="adoptAll" class="button secondary small">采纳其余差异</button><button id="resetDiff" class="button secondary small">全部还原</button><label><input id="onlyChanges" type="checkbox" /> 只看差异</label><audio id="diffAudio" controls preload="metadata" aria-label="原曲试听"></audio></div>
+        <div class="diff-line diff-head"><strong class="diff-baseline">当前生效歌词</strong><div><strong id="diffVersion"></strong><small id="diffOrigin"></small></div></div>
+        <div id="diffRows"></div>
+      </div>
+      <div class="dialog-footer"><button type="button" class="button secondary" data-close="diffDialog">取消</button><button class="button primary" id="applyDiff" disabled>应用并保存</button></div>
+    </dialog>
     <div class="toast" id="toast" role="status" hidden></div>
     <script src="/app.js" defer></script>
+    <script src="/lyrics-diff.js" defer></script>
   </body>
 </html>

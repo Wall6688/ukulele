@@ -13,8 +13,7 @@ from pathlib import Path
 from .music import (analyze_harmony, chord_shapes, map_register, quantize_melody,
                     reduce_accompaniment, select_melody, transcribe, write_midi)
 from .lyrics import instrumental_sections, ready as lyrics_model_ready, store as store_lyrics
-from .lyric_library import lookup
-from .score import read_tab, render_chord_pdf, render_preview, save_json, write_tab_midi
+from .score import read_tab, render_chord_pdf, save_json, write_tab_midi
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = Path(os.environ.get('XIANPU_RUNTIME', Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'XianPuStudio'))
@@ -142,30 +141,22 @@ def run_pipeline(directory: Path, song: dict, progress) -> dict:
             write_midi(advanced, bpm, hard_midi)
             finger_report = _arrange(hard_midi, 'hard', bpm, working, directory, 'fingerstyle', directory / 'fingerstyle-log.txt')
             finger_report['simplified'] = True
-        progress(91, '渲染乐谱与示范音频')
+        progress(91, '导出乐谱与 MIDI')
         score = {'chords': chords, 'shapes': chord_shapes(), 'melody': read_tab(directory / 'melody.gp5'),
                  'fingerstyle': read_tab(directory / 'fingerstyle.gp5')}
         render_chord_pdf(song['title'], bpm, key, chords, directory / 'chords.pdf')
         for name in ('melody', 'fingerstyle'):
-            render_preview(score[name], directory / f'{name}.mp3')
             write_tab_midi(score[name], directory / f'{name}.mid')
         save_json(directory / 'score.json', score)
         lyrics_status, lyrics_error = 'empty', None
-        progress(96, '匹配本地歌词库')
-        matches = [entry for entry in lookup(song, duration, RUNTIME) if entry['exact']]
-        matched = matches[0] if len(matches) == 1 else None
-        if matched or (melody_source == '人声' and lyrics_model_ready(LYRICS_MODEL)):
+        if melody_source == '人声' and lyrics_model_ready(LYRICS_MODEL):
             try:
-                if matched:
-                    from .lyrics import parse_lrc
-                    lines = parse_lrc(matched['text'], duration)
-                else:
-                    progress(97, '识别弹唱歌词与时间戳')
-                    lines = recognize_lyrics(working / 'vocals.wav', duration)
+                progress(97, '识别弹唱歌词与时间戳')
+                lines = recognize_lyrics(working / 'vocals.wav', duration)
                 if lines:
                     score['instrumentalSections'] = instrumental_sections(working, lines, bpm, duration)
                     store_lyrics(directory, {**song, 'bpm': bpm, 'key': key, 'duration': duration}, score, lines,
-                                 'library' if matched else 'automatic', matched['text'] if matched else None)
+                                 'automatic')
                     lyrics_status = 'ready'
             except (RuntimeError, ValueError, OSError) as error:
                 lyrics_status, lyrics_error = 'failed', str(error)
@@ -180,9 +171,9 @@ def import_sample(directory: Path, original: Path, results: Path, song: dict) ->
     """Import the user's previously validated recording into their local library."""
     shutil.copyfile(original, directory / 'original.mp3')
     mapping = {'melody.gp5': 'vocal-easy/vocal-easy-easy.gp5', 'melody.pdf': 'vocal-easy/vocal-easy-easy.pdf',
-               'melody.mid': 'vocal-easy.mid', 'melody.mp3': 'melody-preview.mp3',
+               'melody.mid': 'vocal-easy.mid',
                'fingerstyle.gp5': 'fingerstyle/fingerstyle-hard.gp5', 'fingerstyle.pdf': 'fingerstyle/fingerstyle-hard.pdf',
-               'fingerstyle.mid': 'fingerstyle.mid', 'fingerstyle.mp3': 'fingerstyle-preview.mp3',
+               'fingerstyle.mid': 'fingerstyle.mid',
                'chords.pdf': 'chords-ukulele.pdf'}
     for name, path in mapping.items():
         shutil.copyfile(results / path, directory / name)

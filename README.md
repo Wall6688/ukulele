@@ -2,6 +2,18 @@
 
 本地运行的尤克里里转谱和练习应用。导入 MP3 后自动分离人声与伴奏、分析节拍与和弦，将现有音符映射到尤克里里音域，生成三种可编辑谱式。
 
+## 尤克里里示范音色
+
+「示范」和示范 MP3 下载共用 [sfizz 1.2.3](https://github.com/sfztools/sfizz/releases/tag/1.2.3) 自带的 sfizz_render（BSD-2-Clause）及 [FreePats Ukulele](https://github.com/freepats/ukulele1)（CC0，许可随采样保存在 vendor/ukulele）。首次访问从对应谱式已有的 MIDI 渲染 44.1 kHz、192 kbps MP3，改谱更新 MIDI 后重新生成。原始录音保持独立。
+
+Docker Linux/amd64 和 Windows x64 已随附离线渲染器。其他平台可设置环境变量 `XIANPU_SFIZZ_RENDER` 指向原生可执行文件。Linux 版用 sfizz 1.2.3 官方源码包编译，命令如下。
+
+```sh
+cmake -S sfizz-1.2.3 -B build -DSFIZZ_JACK=OFF -DSFIZZ_SHARED=OFF -DENABLE_LTO=OFF -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target sfizz_render -j 4
+install -m 755 build/library/bin/sfizz_render vendor/sfizz/sfizz_render
+```
+
 ## Docker 部署
 
 公网宝塔站点的检查、发布、回滚和密码轮换参见 [服务器部署](docs/服务器部署.md)。
@@ -47,6 +59,10 @@ Windows PowerShell 在此目录执行：
 - PDF、GP5、MIDI 和示范 MP3 导出，和弦字典、收藏与练习记录。
 
 和弦、音高、节拍和歌词由本地模型估计，需要试听校对。歌词不清晰的录音可导入已有 LRC。和弦显示移调只改变和弦名称和指法图，原曲和示范仍保持原调。第一版按 4/4 和标准高 G 调弦处理，支持导入时指定目标 BPM。
+
+## 在线版本查询
+
+校对歌词时按歌名、歌手实时查询 LRCLIB 版本目录。查询失败时点击「重试」重新请求。目录只给录音信息，点选一个版本后再读取它的歌词正文，按时间轴与当前歌词对照、逐行采纳。对照窗口顶部可切换已查到的其他录音版本，没读过的版本在切换时自动读取并缓存。只有纯文本正文的版本也能对照：按文本对齐并沿用当前歌词的时间，缺行的位置可直接改词校正，新增行需手动填写时间。已导入的歌曲也可使用自己的 LRC 文件对照时间轴。
 
 ## 技术来源
 

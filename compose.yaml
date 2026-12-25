@@ -13,7 +13,6 @@ services:
     volumes:
       - xianpu-data:/var/lib/xianpu/data
       - xianpu-models:/var/lib/xianpu/models
-      - ${XIANPU_LYRICS_DIR:-./lyrics}:/var/lib/xianpu/lyrics:ro
 
 volumes:
   xianpu-data:
